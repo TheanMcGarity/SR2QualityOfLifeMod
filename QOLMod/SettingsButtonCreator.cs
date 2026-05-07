@@ -15,16 +15,16 @@ using Il2CppMonomiPark.SlimeRancher.DataModel;
 using Il2CppMonomiPark.SlimeRancher.Platform;
 using Il2CppMonomiPark.SlimeRancher.UI.Options;
 using Il2CppMonomiPark.SlimeRancher.Util;
+using MelonLoader;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
 using QualityLevel = Il2CppMonomiPark.ScriptedValue.QualityLevel;
 
-namespace SR2E.Buttons;
+namespace QOLMod;
 
 public static class SettingsButtonCreator
 {
-    
-
     /// <summary>
     /// Delegate that is called when a setting is either loaded into frame or edited
     /// </summary>
@@ -33,10 +33,43 @@ public static class SettingsButtonCreator
     // Using this to reset the options model each main menu load.
     static Il2CppSystem.Collections.Generic.IEnumerable<OptionsItemDefinition> optionsItemDefinitions;
     
+    public static ControlBindingOptionsDefinition CreateBinding(
+        BuiltinSettingsCategory category, 
+        LocalizedString label, 
+        LocalizedString description,
+        string id, 
+        bool applyImmediately, 
+        bool wrapAround,
+        bool confirm, 
+        OnSettingEdited modifyCallback,
+        params InputActionReference[] actions)
+    {
+        var button = Object.Instantiate(Resources.FindObjectsOfTypeAll<ControlBindingOptionsDefinition>().First());
+
+        if (allUsedIDs.Contains(id))
+            return null;
+
+        button.name = label.GetLocalizedString().Replace(" ", "");
+        button._referenceId = $"setting.{id}";
+        button._label = label;
+        button._detailsText = description;
+        button._applyImmediately = applyImmediately;
+        button._requireConfirmation = confirm;
+        button._actions = new Il2CppReferenceArray<InputActionReference>(actions);
+        allUsedIDs.Add(id);
+        button._isProfileSetting = category != BuiltinSettingsCategory.GameSettings;
+        
+        if (category != BuiltinSettingsCategory.ManualOrCustom)
+            AllSettingsButtons[category.ToString()].Add(button.Cast<OptionsItemDefinition>());
+        
+        return button;
+    }
+    
     internal static void ApplyModel()
     {
         if (optionsItemDefinitions == null)
-            optionsItemDefinitions = GameContext.Instance.OptionsDirector._optionsItemDefinitionsProvider.defaultAsset.ProfileBasedDefinitions;
+            optionsItemDefinitions = GameContext.Instance.OptionsDirector._optionsItemDefinitionsProvider.defaultAsset.ProfileBasedDefinitions
+                .Cast<Il2CppSystem.Collections.Generic.IEnumerable<OptionsItemDefinition>?>();
 
         GameContext.Instance.OptionsDirector._optionsModel = new OptionsModel(optionsItemDefinitions);
         
@@ -170,18 +203,18 @@ public static class SettingsButtonCreator
         return scripted;
     }
 
-    public static Dictionary<string, List<ScriptedValuePresetOptionDefinition>> AllSettingsButtons =
-        new Dictionary<string, List<ScriptedValuePresetOptionDefinition>>()
+    public static Dictionary<string, List<OptionsItemDefinition>> AllSettingsButtons =
+        new Dictionary<string, List<OptionsItemDefinition>>()
         {
-            { "GameSettings", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Display", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Audio", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Bindings_Controller", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Bindings_Keyboard", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Input", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Gameplay_InGame", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Gameplay_MainMenu", new List<ScriptedValuePresetOptionDefinition>() },
-            { "Graphics", new List<ScriptedValuePresetOptionDefinition>() },
+            { "GameSettings", new List<OptionsItemDefinition>() },
+            { "Display", new List<OptionsItemDefinition>() },
+            { "Audio", new List<OptionsItemDefinition>() },
+            { "Bindings_Controller", new List<OptionsItemDefinition>() },
+            { "Bindings_Keyboard", new List<OptionsItemDefinition>() },
+            { "Input", new List<OptionsItemDefinition>() },
+            { "Gameplay_InGame", new List<OptionsItemDefinition>() },
+            { "Gameplay_MainMenu", new List<OptionsItemDefinition>() },
+            { "Graphics", new List<OptionsItemDefinition>() },
         };
 
     static List<string> allUsedIDs = new List<string>();
@@ -208,7 +241,9 @@ public static class SettingsButtonCreator
     {
         foreach (var settingsButton in AllSettingsButtons[categoryEnum.ToString()])
         {
+            MelonLogger.Msg($"Applying: {categoryEnum}-{categoryObject.name} ({settingsButton.name})");
             categoryObject.items.Add(settingsButton);
+            
         }
     }
 
@@ -220,6 +255,7 @@ public static class SettingsButtonCreator
         allUsedIDs.Clear();
     }
 
+    
     /// <summary>
     /// Create a custom settings option that gets injected into the game.
     /// </summary>
@@ -361,7 +397,7 @@ public static class SettingsButtonCreator
         
         allUsedIDs.Add(id);
         if (category != BuiltinSettingsCategory.ManualOrCustom)
-            AllSettingsButtons[category.ToString()].Add(button);
+            AllSettingsButtons[category.ToString()].Add(button.Cast<OptionsItemDefinition>());
         
         button._isProfileSetting = category != BuiltinSettingsCategory.GameSettings;
 
@@ -412,9 +448,9 @@ public static class SettingsButtonCreator
         category.name = label.GetLocalizedString().Replace(" ", "");
         category._icon = icon;
         category.items = new Il2CppSystem.Collections.Generic.List<OptionsItemDefinition>();
-        foreach (var o in options)
+        foreach (var option in options)
         {
-            category.items.Add(o);
+            category.items.Add(option);
         }
 
         foreach (var provier in Resources.FindObjectsOfTypeAll<PlatformOptionsConfigurationProvider>())
